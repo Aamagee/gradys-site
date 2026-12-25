@@ -353,7 +353,7 @@ html:has([data-holiday-bar]) { scroll-padding-top: calc(84px + 34px); }
 .holiday-bar .hb-sep { opacity: .7; }
 body:not(.header-hidden) .cat-bar { top: calc(66px + var(--hb)); }
 @media (max-width: 640px) {
-  .holiday-bar { font-size: .72rem; letter-spacing: .06em; }
+  .holiday-bar { font-size: .72rem; letter-spacing: .03em; padding: 0 8px; }
   .holiday-bar .hb-more { display: none; }
 }
 

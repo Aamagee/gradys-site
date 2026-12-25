@@ -154,7 +154,9 @@
   const KITCHEN = d => (d === 0 || d === 6) ? 24 : 23;
   // Holiday closures, keyed by bar day (YYYY-MM-DD, Mountain Time). Closed all day, incl. the 12–1 AM tail.
   // The red bar at the top of each page (data-holiday-bar) removes itself after its data-until time.
-  const CLOSED = { '2026-11-26': 'Thanksgiving' };
+  const CLOSED = { '2026-12-25': 'Christmas' };
+  // Early closings, keyed by bar day: closing hour (24h) and name.
+  const EARLY = { '2026-12-24': { close: 18, name: 'Christmas Eve' } };
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const SPECIALS = {
     0: 'Weekend brunch 11 AM – 3 PM + NFL Sunday.',
@@ -268,7 +270,9 @@
     const lateNight = now.h < CLOSE;                 // 12–1 AM still counts as previous bar day
     const barDay = lateNight ? (now.day + 6) % 7 : now.day;
     const holiday = CLOSED[now.date(lateNight ? -1 : 0)];
-    const open = !holiday && (lateNight || now.h >= OPEN[now.day]);
+    const early = EARLY[now.date(lateNight ? -1 : 0)];
+    const closedEarly = !!early && (lateNight || now.h >= early.close);
+    const open = !holiday && !closedEarly && (lateNight || now.h >= OPEN[now.day]);
     $$('[data-holiday-bar]').forEach(b => { if (now.stamp >= b.dataset.until) b.remove(); });
 
     // Countdowns (every second)
@@ -298,8 +302,10 @@
 
     // Status pills
     const tomorrowClosed = !lateNight && CLOSED[now.date(now.h >= OPEN[now.day] ? 1 : 0)];
+    const nextClosed = CLOSED[now.date(lateNight ? 0 : 1)]; // the bar day after this one
     const text = holiday ? `Closed today for ${holiday} · back tomorrow at ${fmt(OPEN[(barDay + 1) % 7])}`
-      : open ? (tomorrowClosed ? `Open now · until 1 AM · closed tomorrow for ${tomorrowClosed}`
+      : closedEarly ? `Closed at ${fmt(early.close)} for ${early.name}${nextClosed ? ` · closed ${lateNight ? 'today' : 'tomorrow'} for ${nextClosed}` : ''}`
+      : open ? (early ? `Open now · closing at ${fmt(early.close)} for ${early.name}` : tomorrowClosed ? `Open now · until 1 AM · closed tomorrow for ${tomorrowClosed}`
         : (lateNight ? 24 : 0) + now.h < KITCHEN(barDay) ? `Open now · full menu till ${KITCHEN(barDay) === 24 ? 'midnight' : '11 PM'}` : 'Open now · shareables only till 1 AM')
       : `Closed right now · opens today at ${fmt(OPEN[now.day])}`;
     $$('[data-status]').forEach(el => {
@@ -309,9 +315,10 @@
 
     // Gold ticket = today's special
     const gt = $('[data-today-ticket]');
-    const ttKey = holiday ? 'h' + barDay : String(barDay);
+    const ttKey = holiday ? 'h' + barDay : closedEarly ? 'e' + barDay : String(barDay);
     if (gt && gt.dataset.day !== ttKey) {
-      const t = holiday ? { name: `Closed for ${holiday}`, big: '', sub: 'The whole crew is home with family today', foot: `Back tomorrow at ${fmt(OPEN[(barDay + 1) % 7])}` } : TODAY_TICKET[barDay];
+      const t = holiday ? { name: `Closed for ${holiday}`, big: '', sub: 'The whole crew is home with family today', foot: `Back tomorrow at ${fmt(OPEN[(barDay + 1) % 7])}` }
+        : closedEarly ? { name: `Closed for ${early.name}`, big: '', sub: `We closed at ${fmt(early.close)} today`, foot: nextClosed ? `Closed ${nextClosed} Day` : `Back tomorrow at ${fmt(OPEN[(barDay + 1) % 7])}` } : TODAY_TICKET[barDay];
       gt.dataset.day = ttKey;
       $('[data-tt-day]', gt).textContent = `Today · ${DAYS[barDay]}`;
       $('[data-tt-name]', gt).textContent = t.name;
@@ -319,7 +326,7 @@
       $('[data-tt-sub]', gt).textContent = t.sub;
       $('[data-tt-foot]', gt).textContent = t.foot;
       const next = TODAY_TICKET[(barDay + 1) % 7];
-      const nx = $('[data-tt-next]', gt); if (nx) nx.innerHTML = `Tomorrow: <b>${esc(next.name)}</b>`;
+      const nx = $('[data-tt-next]', gt); if (nx) nx.innerHTML = `Tomorrow: <b>${esc(nextClosed ? `Closed for ${nextClosed}` : next.name)}</b>`;
       loadGames();
     }
     const favWeek = $('[data-fav-week]');
@@ -334,17 +341,17 @@
     $$('.week li, .hours tr').forEach(el => el.classList.toggle('today', +el.dataset.day === barDay));
     const tn = $('[data-today-name]'); if (tn) tn.textContent = DAYS[barDay];
     const tt = $('[data-today-text]'); if (tt) tt.textContent = SPECIALS[barDay];
-    const vt = $('[data-visit-title]'); if (vt) vt.textContent = open ? 'Come see us tonight.' : 'Come see us today.';
+    const vt = $('[data-visit-title]'); if (vt) vt.textContent = holiday || closedEarly ? 'Come see us soon.' : open ? 'Come see us tonight.' : 'Come see us today.';
 
     // Dial
     const openD = $('[data-dial-open]');
     if (openD) {
-      openD.setAttribute('d', holiday ? '' : arc(OPEN[barDay], 24 + CLOSE));
+      openD.setAttribute('d', holiday ? '' : arc(OPEN[barDay], early ? early.close : 24 + CLOSE));
       const br = $('[data-dial-brunch]');
       br.setAttribute('d', !holiday && isWeekend(barDay) ? arc(BRUNCH[0], BRUNCH[1]) : '');
       $('[data-dial-day]').textContent = DAYS[barDay];
-      $('[data-dial-hours]').textContent = holiday ? 'Closed today' : `${fmt(OPEN[barDay])} – 1 AM`;
-      $('[data-dial-extra]').textContent = holiday ? `Happy ${holiday}!` : isWeekend(barDay) ? 'Brunch 11 AM – 3 PM' : (barDay === 5 ? 'Game night' : TODAY_TICKET[barDay].name);
+      $('[data-dial-hours]').textContent = holiday ? 'Closed today' : `${fmt(OPEN[barDay])} – ${fmt(early ? early.close : CLOSE)}`;
+      $('[data-dial-extra]').textContent = holiday ? `${holiday === 'Christmas' ? 'Merry' : 'Happy'} ${holiday}!` : early ? early.name : isWeekend(barDay) ? 'Brunch 11 AM – 3 PM' : (barDay === 5 ? 'Game night' : TODAY_TICKET[barDay].name);
       const [nx, ny] = pt(now.h + now.m / 60);
       ['[data-dial-now]', '[data-dial-glow]'].forEach(s => { const c = $(s); c.setAttribute('cx', nx.toFixed(1)); c.setAttribute('cy', ny.toFixed(1)); });
     }
